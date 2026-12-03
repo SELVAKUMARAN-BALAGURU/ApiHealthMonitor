@@ -59,7 +59,7 @@ public class AiAnalysisService {
     @Value("${app.ai.gemini-api-key:}")
     private String geminiApiKey;
 
-    @Value("${app.ai.model:gemini-3.8-flash}")
+    @Value("${app.ai.model:gemini-4-hydrogen}")
     private String geminiModel;
 
     @Value("${app.ai.enabled:true}")
