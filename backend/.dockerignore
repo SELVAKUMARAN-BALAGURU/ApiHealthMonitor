@@ -1,0 +1,9 @@
+target/
+*.log
+logs/
+.env
+.env.*
+*.mv.db
+*.trace.db
+.idea/
+.vscode/

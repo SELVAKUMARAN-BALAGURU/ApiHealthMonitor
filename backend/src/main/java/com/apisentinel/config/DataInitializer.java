@@ -7,6 +7,7 @@ import com.apisentinel.repository.UserNotificationPreferenceRepository;
 import com.apisentinel.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,9 @@ public class DataInitializer implements CommandLineRunner {
     private final MonitoredApiRepository apiRepository;
     private final UserNotificationPreferenceRepository preferenceRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Value("${server.port:8080}")
+    private int serverPort;
 
     public DataInitializer(UserRepository userRepository,
                            OrganizationRepository organizationRepository,
@@ -86,9 +90,11 @@ public class DataInitializer implements CommandLineRunner {
         preferenceRepository.save(devPrefs);
 
         // 4. Seed Monitored APIs (Using local mock endpoints)
+        String baseUrl = "http://localhost:" + serverPort;
+
         MonitoredApi api1 = new MonitoredApi();
         api1.setName("Auth & Token Service");
-        api1.setEndpointUrl("http://localhost:8080/health/normal");
+        api1.setEndpointUrl(baseUrl + "/health/normal");
         api1.setHttpMethod(HttpMethodType.GET);
         api1.setExpectedStatus(200);
         api1.setIntervalSeconds(15);
@@ -105,7 +111,7 @@ public class DataInitializer implements CommandLineRunner {
 
         MonitoredApi api2 = new MonitoredApi();
         api2.setName("Payment Gateway Engine");
-        api2.setEndpointUrl("http://localhost:8080/health/normal");
+        api2.setEndpointUrl(baseUrl + "/health/normal");
         api2.setHttpMethod(HttpMethodType.GET);
         api2.setExpectedStatus(200);
         api2.setIntervalSeconds(25);
@@ -122,7 +128,7 @@ public class DataInitializer implements CommandLineRunner {
 
         MonitoredApi api3 = new MonitoredApi();
         api3.setName("Notification Worker");
-        api3.setEndpointUrl("http://localhost:8080/health/slow");
+        api3.setEndpointUrl(baseUrl + "/health/slow");
         api3.setHttpMethod(HttpMethodType.GET);
         api3.setExpectedStatus(200);
         api3.setIntervalSeconds(20);
@@ -139,7 +145,7 @@ public class DataInitializer implements CommandLineRunner {
 
         MonitoredApi api4 = new MonitoredApi();
         api4.setName("Inventory Sync Service");
-        api4.setEndpointUrl("http://localhost:8080/health/error");
+        api4.setEndpointUrl(baseUrl + "/health/error");
         api4.setHttpMethod(HttpMethodType.GET);
         api4.setExpectedStatus(200);
         api4.setIntervalSeconds(15);
