@@ -40,6 +40,7 @@ export default function RegisterPage() {
         fullName,
         email,
         password,
+        confirmPassword,
         organizationName: organizationName.trim() || undefined
       });
       setSuccess(true);
@@ -47,7 +48,9 @@ export default function RegisterPage() {
         navigate('/login', { state: { registeredEmail: email } });
       }, 1500);
     } catch (err) {
-      setError(err.response?.data?.error || err.response?.data?.message || 'Registration failed. Email might already be in use.');
+      const details = err.response?.data?.details;
+      const detailMsg = details ? Object.values(details).join(' ') : '';
+      setError(detailMsg || err.response?.data?.error || err.response?.data?.message || 'Registration failed. Email might already be in use.');
     } finally {
       setLoading(false);
     }
