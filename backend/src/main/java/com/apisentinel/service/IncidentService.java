@@ -54,8 +54,16 @@ public class IncidentService {
     @Transactional(readOnly = true)
     public List<IncidentResponse> getIncidents(IncidentStatus status, IncidentSeverity severity, String keyword) {
         UUID orgId = securityUtils.getCurrentOrganizationId();
-        List<Incident> incidents = incidentRepository.searchIncidents(orgId, status, severity, keyword);
-        return incidents.stream().map(this::mapToResponse).collect(Collectors.toList());
+        String kw = (keyword != null && !keyword.isBlank()) ? keyword.trim().toLowerCase() : null;
+        return incidentRepository.findByApiOrganizationIdOrderByCreatedAtDesc(orgId).stream()
+                .filter(i -> status == null || i.getStatus() == status)
+                .filter(i -> severity == null || i.getSeverity() == severity)
+                .filter(i -> kw == null
+                        || (i.getTitle() != null && i.getTitle().toLowerCase().contains(kw))
+                        || (i.getApi() != null && i.getApi().getName() != null
+                                && i.getApi().getName().toLowerCase().contains(kw)))
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
