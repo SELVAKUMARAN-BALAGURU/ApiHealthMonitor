@@ -1,0 +1,350 @@
+================================================================================
+API Health Monitoring and Incident Management Platform
+System Architecture & Component Specification
+================================================================================
+
+1. PROJECT OVERVIEW
+--------------------------------------------------------------------------------
+API Health Monitoring and Incident Management Platform is a full-stack web
+application designed to continuously monitor the availability and performance
+of APIs. It periodically sends HTTP requests to registered API endpoints,
+measures response times, verifies HTTP status codes, and detects failures or
+unusual delays. When an API becomes unavailable, the system automatically
+generates incidents, notifies responsible developers, and tracks the resolution
+process. It also provides real-time dashboards, uptime statistics, performance
+analytics, and historical reports.
+
+Technology Stack:
+- Backend: Java, Spring Boot, Spring Security, WebSocket (STOMP), REST APIs
+- Frontend: React.js (Vite, TailwindCSS, Recharts)
+- Database: PostgreSQL (with HikariCP)
+- Concurrency & Async: Java 21 Virtual Threads / Spring WebClient, Spring Events
+- Notifications: SMTP Email, Slack Webhooks, Discord/Custom Webhooks
+
+
+2. HIGH-LEVEL ARCHITECTURAL DIAGRAM
+--------------------------------------------------------------------------------
+
+[ASCII Architecture Diagram]
+
+ +--------------------------------------------------------------------------+
+ |                         FRONTEND LAYER (React.js)                        |
+ |   - Real-time Dashboard (Recharts / TailwindCSS)                         |
+ |   - Incident Resolution & Acknowledgment Studio                          |
+ |   - STOMP / WebSocket Client (SockJS) <---> Axios / React Query          |
+ +-------------------------------------+------------------------------------+
+                                       |
+                   HTTP/REST & WebSocket Traffic
+                                       |
+ +-------------------------------------v------------------------------------+
+ |                       GATEWAY & SECURITY LAYER                           |
+ |   - CORS Configuration & Rate Limiting                                   |
+ |   - Spring Security Filter Chain (JWT Authentication & RBAC)             |
+ +-------------------------------------+------------------------------------+
+                                       |
+ +-------------------------------------v------------------------------------+
+ |                     BACKEND APPLICATION (Spring Boot)                    |
+ |                                                                          |
+ |  [Controllers]                                                           |
+ |   - REST Controllers (/api/endpoints, /api/incidents, /api/metrics)      |
+ |   - WebSocket Message Broker (/topic/status, /topic/incidents)           |
+ |                                                                          |
+ |  [Core Business Engines]                                                 |
+ |   - Dynamic Polling Scheduler (TaskScheduler / Virtual Threads)          |
+ |   - HTTP Probe Worker (Non-blocking WebClient / HttpClient)              |
+ |   - Anomaly & SLA Detection Engine (Consecutive Failure Logic)           |
+ |   - Incident Lifecycle State Machine (Open -> Investigating -> Resolved) |
+ |   - Async Notification Dispatcher (Email, Slack, Custom Webhooks)        |
+ |   - Metrics Aggregation Service (Uptime %, Latency Rollups, MTTR)        |
+ +-------------------+------------------------------------+-----------------+
+                     |                                    |
+         Schedules & Probes APIs              Persists Logs & Incidents
+                     |                                    |
+ +-------------------v-------------+      +---------------v-----------------+
+ |      EXTERNAL TARGET APIS       |      |      POSTGRESQL DATABASE        |
+ |  - GET / POST / PUT / HEAD      |      |  - Monitored Endpoints          |
+ |  - SSL/TLS & Status Checks      |      |  - Health Check Logs (Metric)   |
+ |  - Response Body Assertions     |      |  - Incidents & Timeline         |
+ +---------------------------------+      |  - Users, Roles, Alert Configs  |
+                                          +---------------------------------+
+                     |
+         Alerts Triggered on Failure
+                     |
+ +-------------------v-------------+
+ |      NOTIFICATION CHANNELS      |
+ |  - Slack Webhook                |
+ |  - Email (JavaMailSender / SMTP)|
+ |  - Discord / PagerDuty / Webhook|
+ +---------------------------------+
+
+
+[Mermaid Architecture Diagram Syntax]
+```mermaid
+flowchart TD
+    subgraph ClientLayer["Frontend Layer (React.js SPA)"]
+        UI["React Dashboard & UI\n(Vite + TailwindCSS + Recharts)"]
+        WS_Client["STOMP / WebSocket Client\n(Live Status Updates & Alerts)"]
+        HTTP_Client["Axios / React Query\n(REST API Calls)"]
+    end
+
+    subgraph SecurityLayer["Security & Gateway Layer"]
+        CORS["CORS & Rate Limiter"]
+        AuthFilter["Spring Security Filter Chain\n(JWT Authentication & RBAC)"]
+    end
+
+    subgraph BackendLayer["Backend Application Layer (Spring Boot)"]
+        subgraph Controllers["API & Socket Controllers"]
+            REST_Ctrl["REST Controllers\n(/api/endpoints, /api/incidents, /api/metrics)"]
+            WS_Broker["WebSocket Message Broker\n(STOMP over SockJS - /topic/status, /topic/incidents)"]
+        end
+
+        subgraph CoreServices["Business Logic Services"]
+            EndpointMgr["Endpoint Management Service"]
+            SchedulerEngine["Dynamic Polling Scheduler\n(Virtual Threads / TaskScheduler)"]
+            ProbeWorker["HTTP Probe Worker\n(WebClient / HttpClient)"]
+            AnomalyEngine["Failure Detection & Anomaly Engine"]
+            IncidentService["Incident Lifecycle Manager"]
+            AlertService["Notification Dispatcher\n(Async Event Listener)"]
+            AnalyticsService["Metrics & Aggregation Service"]
+        end
+    end
+
+    subgraph StorageLayer["Data & Persistence Layer"]
+        Postgres[(PostgreSQL Database\nEndpoints, Logs, Incidents, Users)]
+        HikariPool["HikariCP Connection Pool"]
+    end
+
+    subgraph ExternalTargets["External Monitored APIs & Alert Channels"]
+        TargetAPIs["External APIs\n(GET / POST / PUT endpoints)"]
+        Slack["Slack Webhook"]
+        Email["SMTP / Email Service"]
+        CustomWebhook["Discord / Custom Webhook"]
+    end
+
+    UI --> HTTP_Client & WS_Client
+    HTTP_Client --> CORS --> AuthFilter --> REST_Ctrl
+    WS_Client <--> WS_Broker
+
+    REST_Ctrl --> EndpointMgr & IncidentService & AnalyticsService
+    SchedulerEngine --> ProbeWorker
+    ProbeWorker -->|HTTP/HTTPS Probes| TargetAPIs
+    TargetAPIs -.->|Response / Timeout| ProbeWorker
+    ProbeWorker --> AnomalyEngine
+
+    AnomalyEngine -->|Save Check Result| AnalyticsService
+    AnomalyEngine -->|Threshold Exceeded| IncidentService
+    IncidentService --> AlertService
+    AlertService --> Slack & Email & CustomWebhook
+
+    AnomalyEngine -->|Push Health Ping| WS_Broker
+    IncidentService -->|Push Incident Event| WS_Broker
+
+    AnalyticsService --> HikariPool --> Postgres
+    IncidentService --> HikariPool --> Postgres
+    EndpointMgr --> HikariPool --> Postgres
+```
+
+
+3. DETAILED COMPONENT BREAKDOWN
+--------------------------------------------------------------------------------
+
+1. Frontend Layer (React.js SPA):
+   - Real-time Status Dashboard: Displays global health status badges (Operational,
+     Degraded, Major Outage), response time trends, and uptime SLA percentages.
+   - WebSocket Integration: Connects via STOMP/SockJS to "/ws-endpoint". Subscribes
+     to "/topic/metrics" and "/topic/incidents" to update latency charts and
+     incident banners instantly without manual page refreshes.
+   - Incident Management Workspace: Allows developers to view active incidents,
+     assign ownership, change statuses (Investigating, Identified, Monitoring,
+     Resolved), and post resolution notes.
+   - Endpoint Configuration Studio: Interface to add/edit monitored APIs, define
+     expected HTTP status codes, SLA thresholds, polling intervals (e.g., 30s,
+     1m, 5m), request headers, and authentication tokens.
+
+2. Security & Access Control (Spring Security + JWT):
+   - Stateless Authentication: Issues signed JWTs upon login. Protected REST
+     endpoints authenticate via a OncePerRequestFilter.
+   - Role-Based Access Control (RBAC):
+     * ADMIN: Manage endpoints, configure alert webhooks, manage user permissions.
+     * DEVELOPER / ON-CALL: Acknowledge & resolve incidents, trigger manual checks.
+     * VIEWER: Read-only access to public status pages and uptime analytics.
+
+3. Monitoring & Polling Engine (Spring Boot + Java 21):
+   - Dynamic Task Scheduler: Reads active endpoints and registers periodic tasks.
+     Utilizes Java 21 Virtual Threads (or Spring WebClient) so thousands of
+     concurrent HTTP probe requests run without blocking system threads.
+   - Probe Worker: Dispatches HTTP requests (custom headers, tokens, body),
+     measures DNS latency, TTFB, and total response time. Validates HTTP status
+     code and response body assertions.
+   - Metric Logging: Persists each probe result (timestamp, response time ms,
+     HTTP status code, success/fail flag) to PostgreSQL.
+
+4. Incident & Anomaly Detection Engine:
+   - Consecutive Failure Threshold: Requires N consecutive failures (e.g., 3)
+     before opening an incident, preventing false positives from network blips.
+   - Degraded Performance Detection: Triggers warnings when latency exceeds SLA
+     thresholds (e.g., average latency > 2000ms over 5 checks).
+   - Incident State Machine:
+     [TRIGGERED] ---> [INVESTIGATING] ---> [IDENTIFIED] ---> [MONITORING] ---> [RESOLVED]
+   - Auto-Recovery: When a failing API recovers and passes consecutive checks, the
+     engine automatically resolves the incident and timestamps the resolution.
+
+5. Notification & Alerting Dispatcher:
+   - Asynchronous Event Dispatching: Uses Spring's @Async and @EventListener
+     so sending emails or webhook calls never blocks the probe execution loop.
+   - Channels Supported:
+     * Email: HTML alert templates sent via Spring Mail (JavaMailSender).
+     * Slack / Discord: Formatted JSON cards sent to incoming webhook URLs.
+     * Custom Webhook: POST requests carrying standard JSON alert payloads.
+   - Alert Throttling & Deduplication: Suppresses duplicate notifications while
+     an incident remains open to prevent notification fatigue.
+
+6. Real-Time WebSocket Broker (STOMP over SockJS):
+   - Pushes probe updates to browser clients over STOMP topics:
+     * /topic/endpoint/{id} : Live latency and check status.
+     * /topic/incidents      : Instant incident alert broadcast.
+     * /topic/system-status  : Global system status banner updates.
+
+7. Analytics & Aggregation Engine:
+   - Calculates key reliability metrics:
+     Uptime % = (Successful Checks / Total Checks) * 100
+     MTTR (Mean Time to Resolve) = Total Downtime / Total Incidents
+   - Scheduled Rollups: Runs scheduled hourly and daily aggregations to keep
+     dashboard queries fast without scanning millions of raw rows.
+
+
+4. END-TO-END INCIDENT LIFECYCLE FLOW
+--------------------------------------------------------------------------------
+
+[Sequence Flow]
+1. Polling Scheduler triggers HTTP Probe Worker based on configured interval.
+2. Probe Worker executes HTTP request to Target API.
+3. Case A: Target API Fails (500 error / Timeout):
+   a. Probe Worker records failure in PostgreSQL.
+   b. Anomaly Engine increments failure count for this endpoint.
+   c. If failure count >= Threshold (e.g. 3):
+      - Incident Service creates a new Incident (Status: OPEN, Severity: HIGH).
+      - Incident Service dispatches an IncidentTriggeredEvent.
+      - WebSocket Broker broadcasts event to React clients (alert banner appears).
+      - Notification Service asynchronously delivers Slack & Email alerts.
+4. Developer acknowledges incident in React UI:
+   - Status transitions to "INVESTIGATING".
+   - Developer fixes root cause on target server.
+5. Case B: Target API Recovers (200 OK):
+   a. Probe Worker detects successful response.
+   b. Anomaly Engine resets failure counter.
+   c. Incident Service flags incident as "RESOLVED" (or auto-resolves).
+   d. WebSocket updates UI badge to "Operational".
+   e. Notification Service sends "Incident Resolved" summary notification.
+
+
+5. DATABASE SCHEMA DESIGN (PostgreSQL)
+--------------------------------------------------------------------------------
+
+TABLE: users
+  - id: UUID (Primary Key)
+  - email: VARCHAR(255) UNIQUE NOT NULL
+  - password_hash: VARCHAR(255) NOT NULL
+  - full_name: VARCHAR(100)
+  - role: VARCHAR(20) NOT NULL  -- 'ADMIN', 'DEVELOPER', 'VIEWER'
+  - created_at: TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+
+TABLE: monitored_endpoints
+  - id: UUID (Primary Key)
+  - created_by: UUID (Foreign Key -> users.id)
+  - name: VARCHAR(100) NOT NULL  -- e.g. 'Auth Service Health'
+  - url: TEXT NOT NULL
+  - http_method: VARCHAR(10) DEFAULT 'GET'  -- 'GET', 'POST', 'PUT', 'HEAD'
+  - headers: JSONB
+  - request_body: TEXT
+  - expected_status_code: INT DEFAULT 200
+  - check_interval_seconds: INT DEFAULT 30
+  - timeout_ms: INT DEFAULT 5000
+  - is_active: BOOLEAN DEFAULT TRUE
+  - created_at: TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+
+TABLE: health_check_logs
+  - id: BIGSERIAL (Primary Key)
+  - endpoint_id: UUID NOT NULL (Foreign Key -> monitored_endpoints.id)
+  - status_code: INT
+  - response_time_ms: INT NOT NULL
+  - is_successful: BOOLEAN NOT NULL
+  - error_message: TEXT
+  - checked_at: TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  -- Index on (endpoint_id, checked_at DESC) for fast time-series queries.
+
+TABLE: incidents
+  - id: UUID (Primary Key)
+  - endpoint_id: UUID NOT NULL (Foreign Key -> monitored_endpoints.id)
+  - assigned_to: UUID (Foreign Key -> users.id, Nullable)
+  - title: VARCHAR(255) NOT NULL
+  - status: VARCHAR(30) NOT NULL  -- 'OPEN', 'INVESTIGATING', 'RESOLVED'
+  - severity: VARCHAR(20) NOT NULL  -- 'CRITICAL', 'WARNING', 'INFO'
+  - started_at: TIMESTAMP NOT NULL
+  - resolved_at: TIMESTAMP (Nullable)
+
+TABLE: incident_timeline
+  - id: UUID (Primary Key)
+  - incident_id: UUID NOT NULL (Foreign Key -> incidents.id)
+  - user_id: UUID (Foreign Key -> users.id, Nullable)
+  - message: TEXT NOT NULL
+  - status_change: VARCHAR(30)
+  - created_at: TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+
+TABLE: alert_configs
+  - id: UUID (Primary Key)
+  - endpoint_id: UUID NOT NULL (Foreign Key -> monitored_endpoints.id)
+  - channel_type: VARCHAR(20) NOT NULL  -- 'SLACK', 'EMAIL', 'WEBHOOK'
+  - destination: TEXT NOT NULL  -- Webhook URL or recipient email
+  - consecutive_failure_threshold: INT DEFAULT 3
+  - is_enabled: BOOLEAN DEFAULT TRUE
+
+
+6. RECOMMENDED PROJECT DIRECTORY STRUCTURE
+--------------------------------------------------------------------------------
+
+Api_Health_Monitor/
+|-- architecture.txt                       # This Architecture Specification
+|-- ARCHITECTURE.md                        # Markdown formatted preview
+|-- backend/                               # Spring Boot Application
+|   |-- src/main/java/com/healthmonitor/
+|   |   |-- config/                        # SecurityConfig, WebSocketConfig, AsyncConfig
+|   |   |-- controller/                    # EndpointController, IncidentController, MetricsController
+|   |   |-- engine/                        # Core Polling Engine
+|   |   |   |-- DynamicTaskScheduler.java  # Schedules monitoring jobs dynamically
+|   |   |   |-- HttpProbeWorker.java       # Executes HTTP requests
+|   |   |   +-- AnomalyDetector.java       # Evaluates failures & SLAs
+|   |   |-- model/                         # JPA Entities (Endpoint, Incident, HealthCheckLog, User)
+|   |   |-- repository/                    # Spring Data JPA Repositories
+|   |   |-- service/                       # Business Logic (IncidentService, NotificationService)
+|   |   +-- websocket/                     # STOMP Handlers & DTOs
+|   +-- src/main/resources/
+|       |-- application.yml
+|       +-- db/migration/                  # Flyway / Liquibase SQL migration scripts
+|
++-- frontend/                              # React.js SPA
+    |-- src/
+    |   |-- api/                           # Axios client & REST endpoints
+    |   |-- components/                    # StatusBadge, LatencyChart, IncidentCard, Header
+    |   |-- hooks/                         # useWebSocket, useAuth, useIncidents
+    |   |-- pages/                         # Dashboard, EndpointDetails, IncidentRoom, Settings
+    |   +-- context/                       # AuthContext, NotificationContext
+    |-- package.json
+    +-- tailwind.config.js
+
+
+7. PRODUCTION & SCALABILITY BEST PRACTICES
+--------------------------------------------------------------------------------
+1. High Concurrency Probing:
+   - Use Java 21 Virtual Threads (Executors.newVirtualThreadPerTaskExecutor()) or
+     Spring WebFlux's non-blocking WebClient. This allows polling thousands of
+     APIs simultaneously with minimal RAM overhead and without thread exhaustion.
+2. Handling High-Volume Time-Series Data:
+   - 100 endpoints checked every 30 seconds generate ~288,000 log records daily.
+   - Implement PostgreSQL monthly range table partitioning on `health_check_logs`.
+   - Maintain an `hourly_metrics_rollup` table for historical graphs, and prune
+     raw check logs older than 30 or 60 days via scheduled cleanup jobs.
+3. Alert Throttling & Deduplication:
+   - Implement notification cooldown windows (e.g. notify upon initial incident
+     creation, and upon resolution, suppressing duplicate intermediate alerts).
+================================================================================

@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database for Monitored Endpoints, Health Logs, and Incidents
+  postgres:
+    image: postgres:16-alpine
+    container_name: api_health_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: health_monitor
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/src/main/resources/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d health_monitor"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Mailhog Mock SMTP Server (Captures alert emails for local testing)
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: api_health_mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"  # SMTP port used by Spring Boot
+      - "8025:8025"  # Web UI to view dispatched alert emails
+
+volumes:
+  pgdata:
+    driver: local
