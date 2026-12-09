@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface IncidentEventRepository extends JpaRepository<IncidentEvent, UUID> {
     List<IncidentEvent> findByIncidentIdOrderByCreatedAtAsc(UUID incidentId);
+    void deleteByIncidentId(UUID incidentId);
 }

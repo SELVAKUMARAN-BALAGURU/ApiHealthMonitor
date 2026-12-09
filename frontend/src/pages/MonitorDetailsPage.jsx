@@ -348,7 +348,7 @@ export default function MonitorDetailsPage() {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={analytics.historyPoints} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <LineChart data={analytics.historyPoints} margin={{ top: 10, right: 16, left: 4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                 <XAxis 
                   dataKey="timestamp" 
@@ -357,6 +357,7 @@ export default function MonitorDetailsPage() {
                   tickLine={false}
                 />
                 <YAxis 
+                  width={60}
                   tick={{ fontSize: 11, fill: '#64748B' }} 
                   axisLine={false} 
                   tickLine={false}

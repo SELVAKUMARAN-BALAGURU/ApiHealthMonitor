@@ -188,6 +188,7 @@ class IncidentServiceTest {
 
     static class FakeEventRepo implements IncidentEventRepository {
         @Override public List<IncidentEvent> findByIncidentIdOrderByCreatedAtAsc(UUID incidentId) { return List.of(); }
+        @Override public void deleteByIncidentId(UUID incidentId) {}
         @Override public void flush() {}
         @Override public <S extends IncidentEvent> S saveAndFlush(S entity) { return entity; }
         @Override public <S extends IncidentEvent> List<S> saveAllAndFlush(Iterable<S> entities) { return List.of(); }

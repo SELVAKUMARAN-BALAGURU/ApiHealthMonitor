@@ -14,9 +14,11 @@ RUN mvn clean package -DskipTests -B
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
+ENV TZ=Asia/Kolkata
+
 COPY --from=build /app/target/*.jar app.jar
 
 EXPOSE 8080
 
 # -Xmx384m keeps heap safely within Render's 512MB free-tier container limit
-ENTRYPOINT ["java", "-Xmx384m", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Kolkata", "-Xmx384m", "-jar", "app.jar"]

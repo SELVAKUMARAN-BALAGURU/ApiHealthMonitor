@@ -231,6 +231,7 @@ class MonitoringEngineServiceTest {
         @Override public Double getAvgResponseTime(UUID apiId, LocalDateTime since) { return 0.0; }
         @Override public Integer getMinResponseTime(UUID apiId, LocalDateTime since) { return 0; }
         @Override public Integer getMaxResponseTime(UUID apiId, LocalDateTime since) { return 0; }
+        @Override public void deleteByApiId(UUID apiId) {}
         @Override public void flush() {}
         @Override public <S extends MonitoringResult> S saveAndFlush(S entity) { return entity; }
         @Override public <S extends MonitoringResult> List<S> saveAllAndFlush(Iterable<S> entities) { return List.of(); }

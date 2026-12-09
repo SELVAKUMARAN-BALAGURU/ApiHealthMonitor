@@ -4,6 +4,9 @@ import com.apisentinel.dto.monitor.*;
 import com.apisentinel.entity.*;
 import com.apisentinel.exception.BadRequestException;
 import com.apisentinel.exception.ResourceNotFoundException;
+import com.apisentinel.repository.AiAnalysisRepository;
+import com.apisentinel.repository.IncidentCommentRepository;
+import com.apisentinel.repository.IncidentEventRepository;
 import com.apisentinel.repository.IncidentRepository;
 import com.apisentinel.repository.MonitoredApiRepository;
 import com.apisentinel.repository.MonitoringResultRepository;
@@ -29,6 +32,9 @@ public class MonitorService {
     private final MonitoredApiRepository apiRepository;
     private final MonitoringResultRepository resultRepository;
     private final IncidentRepository incidentRepository;
+    private final IncidentCommentRepository commentRepository;
+    private final IncidentEventRepository eventRepository;
+    private final AiAnalysisRepository aiAnalysisRepository;
     private final MonitoringEngineService engineService;
     private final SecurityUtils securityUtils;
     private final WebSocketService webSocketService;
@@ -36,12 +42,18 @@ public class MonitorService {
     public MonitorService(MonitoredApiRepository apiRepository,
                           MonitoringResultRepository resultRepository,
                           IncidentRepository incidentRepository,
+                          IncidentCommentRepository commentRepository,
+                          IncidentEventRepository eventRepository,
+                          AiAnalysisRepository aiAnalysisRepository,
                           MonitoringEngineService engineService,
                           SecurityUtils securityUtils,
                           WebSocketService webSocketService) {
         this.apiRepository = apiRepository;
         this.resultRepository = resultRepository;
         this.incidentRepository = incidentRepository;
+        this.commentRepository = commentRepository;
+        this.eventRepository = eventRepository;
+        this.aiAnalysisRepository = aiAnalysisRepository;
         this.engineService = engineService;
         this.securityUtils = securityUtils;
         this.webSocketService = webSocketService;
@@ -138,6 +150,18 @@ public class MonitorService {
         MonitoredApi api = apiRepository.findByIdAndOrganizationId(id, orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Monitor not found with ID: " + id));
 
+        // Delete child records in foreign-key order before deleting the monitor
+        List<Incident> incidents = incidentRepository.findByApiIdOrderByCreatedAtDesc(id);
+        for (Incident incident : incidents) {
+            aiAnalysisRepository.deleteByIncidentId(incident.getId());
+            commentRepository.deleteByIncidentId(incident.getId());
+            eventRepository.deleteByIncidentId(incident.getId());
+        }
+        if (!incidents.isEmpty()) {
+            incidentRepository.deleteAll(incidents);
+        }
+
+        resultRepository.deleteByApiId(id);
         apiRepository.delete(api);
     }
 

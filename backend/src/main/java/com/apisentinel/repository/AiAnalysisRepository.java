@@ -11,7 +11,9 @@ import java.util.UUID;
 @Repository
 public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, UUID> {
     Optional<AiAnalysis> findByIncident(Incident incident);
-    boolean existsByIncident(Incident incident);
-    void deleteByIncident(Incident incident);
-}
 
+    boolean existsByIncident(Incident incident);
+
+    void deleteByIncident(Incident incident);
+    void deleteByIncidentId(UUID incidentId);
+}
