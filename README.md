@@ -1,115 +1,363 @@
 # API Sentinel
 
-> **Monitor. Detect. Resolve.**
+**API Sentinel** is a full-stack API health monitoring and incident-management platform. It registers API endpoints, probes them at configurable intervals, calculates uptime and latency metrics, creates incidents after repeated failures, supports team investigation workflows, sends notifications, and streams updates to the UI.
 
-API Sentinel is an enterprise-grade full-stack SaaS platform designed to continuously monitor the availability, response latency, and reliability of APIs. It periodically executes automated health checks against registered endpoints, measures response times, validates HTTP status codes and response payloads, detects anomalies or delays, and automatically manages the entire incident resolution lifecycle.
+- **Live demo:** https://api-health-monitor-ten.vercel.app
+- **Repository:** https://github.com/SELVAKUMARAN-BALAGURU/ApiHealthMonitor
 
----
+## Overview
 
-## 🛠️ Technology Stack & Architecture
+API Sentinel combines automated monitoring with incident operations:
 
-- **Backend:**
-  - Java 25 (Java 21 bytecode target)
-  - Spring Boot 3.3.5
-  - Spring Security with Stateless JWT Authentication & BCrypt
-  - Spring Data JPA with multi-tenant organization isolation
-  - Spring WebFlux (`WebClient`) for non-blocking HTTP health probing
-  - Spring WebSocket with STOMP & SockJS for real-time live metrics
-  - Spring Mail (JavaMailSender with async alert dispatching)
-  - PostgreSQL 16 (production) with zero-setup H2 in-memory mode for development
-- **Frontend:**
-  - React 18 & Vite 5
-  - Tailwind CSS with modern, clean light theme (`#F8FAFC`, `#2563EB`, `#16A34A`, `#DC2626`, `#F59E0B`)
-  - Recharts for responsive line charts and performance trends
-  - Lucide Icons
-  - SockJS & STOMP WebSocket client
-  - React Router DOM v6
-- **Architecture:** Clean Layered Architecture: `Controller → Service → Repository → Database` with strict DTO boundaries.
+- Register and manage HTTP API monitors
+- Run scheduled or on-demand health checks
+- Detect operational, degraded, and down states
+- Calculate uptime, average latency, response status, and failure trends
+- Create incidents after three consecutive failures
+- Resolve incidents automatically after recovery
+- Assign developers, add comments, and maintain audit timelines
+- Receive email and real-time WebSocket notifications
+- Generate AI-assisted root-cause analysis with Ollama or Google Gemini
+- Isolate data by organization using multi-tenant backend boundaries
 
----
+## Architecture
 
-## 🚀 Quick Start Guide
+```text
+React + Vite Frontend
+        |
+        | REST / WebSocket (JWT Bearer authentication)
+        v
+Spring Boot Backend
+  Controllers -> Services -> Repositories -> JPA
+        |
+        +--> H2 (development)
+        +--> PostgreSQL (production)
+        +--> Mail server (email alerts)
+        +--> Ollama / Gemini (AI analysis)
+        +--> Monitored HTTP endpoints
+```
 
-### 1. One-Click Launch (Windows)
-Double-click `start-all.bat` in the root folder, or execute:
+The backend follows a layered architecture:
+
+```text
+controller -> service -> repository -> entity/database
+              |
+              +-> security, scheduler, websocket, exception, DTO
+```
+
+## Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Backend | Java 21, Spring Boot 3.3.5, Spring Security, JWT, Spring Data JPA, Spring WebFlux, WebSocket/STOMP |
+| Database | H2 for development, PostgreSQL 16 for production/Docker |
+| Frontend | React 18, Vite 5, React Router, Axios, Tailwind CSS, Recharts, Lucide React |
+| Real-time | SockJS and STOMP |
+| Notifications | Spring Mail and MailHog |
+| AI | Ollama or Google Gemini |
+| API documentation | SpringDoc OpenAPI / Swagger UI |
+| Containerization | Docker and Docker Compose |
+
+## Project Structure
+
+```text
+ApiHealthMonitor/
+├── backend/
+│   ├── src/main/java/com/apisentinel/
+│   │   ├── controller/       # REST endpoints
+│   │   ├── service/          # Business and monitoring logic
+│   │   ├── repository/       # JPA persistence
+│   │   ├── entity/           # Domain entities and enums
+│   │   ├── dto/              # API request and response models
+│   │   ├── security/         # JWT, authentication, SSRF protection
+│   │   ├── scheduler/        # Scheduled health-check execution
+│   │   ├── websocket/        # Real-time update broadcasting
+│   │   ├── config/           # Application configuration
+│   │   └── exception/        # Centralized error handling
+│   └── src/test/java/        # Backend tests
+├── frontend/
+│   └── src/
+│       ├── pages/            # Application screens
+│       ├── components/       # Reusable UI components
+│       ├── context/          # Authentication and WebSocket state
+│       └── api/              # Axios API client
+├── docker-compose.yml        # PostgreSQL and MailHog services
+└── ARCHITECTURE.md           # Detailed architecture documentation
+```
+
+## Features
+
+### API Monitoring
+
+- Configurable HTTP method, endpoint, interval, timeout, and expected status
+- Optional authentication and request headers
+- Optional expected-response keyword
+- SLA latency threshold
+- Pause and resume monitors
+- Manual on-demand checks
+- Paginated monitoring history
+- Uptime, average latency, and failed-check analytics
+
+### Status Classification
+
+| Status | Description |
+|---|---|
+| `OPERATIONAL` | Endpoint responds with the expected status and within the SLA threshold |
+| `DEGRADED` | Endpoint responds successfully but exceeds its latency threshold |
+| `DOWN` | Endpoint is unreachable or returns an unexpected status/error |
+| `PAUSED` | Scheduled monitoring is disabled for the monitor |
+
+### Incident Management
+
+- Automatic incident creation after the configured consecutive-failure threshold
+- Severity levels such as low, medium, high, and critical
+- Incident acknowledgement and investigation states
+- Developer assignment
+- Investigation comments
+- Resolution notes and recovery handling
+- Immutable event timeline
+- AI-assisted root-cause analysis
+
+### Dashboard and UI
+
+- Summary cards for monitor and incident status
+- Performance and response-time charts
+- Monitor filtering and search
+- Incident filtering and search
+- Settings and notification preferences
+- Live updates through WebSockets
+
+## Local Development
+
+### Prerequisites
+
+- Java 21+
+- Maven 3.9+ or the included Maven wrapper command
+- Node.js 18+
+- npm
+- Docker and Docker Compose, optional for PostgreSQL and MailHog
+
+### 1. Start PostgreSQL and MailHog
+
+From the repository root:
+
+```bash
+docker compose up -d
+```
+
+Available services:
+
+| Service | Address |
+|---|---|
+| PostgreSQL | `localhost:5432` |
+| MailHog SMTP | `localhost:1025` |
+| MailHog UI | http://localhost:8025 |
+
+PostgreSQL credentials used by the compose configuration:
+
+- Database: `health_monitor`
+- Username: `postgres`
+- Password: `postgres`
+
+### 2. Start the Backend
+
+The default development profile uses the in-memory H2 database and does not require PostgreSQL.
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+On Windows:
+
 ```cmd
-.\start-all.bat
+cd backend
+mvnw.cmd spring-boot:run
 ```
-This opens:
-1. Spring Boot Backend on **[http://localhost:8080](http://localhost:8080)**
-2. React Vite Frontend on **[http://localhost:3000](http://localhost:3000)**
 
----
+Backend endpoints:
 
-### 2. Manual Startup
+- API base: http://localhost:8080
+- Swagger UI: http://localhost:8080/swagger-ui.html
+- OpenAPI JSON: http://localhost:8080/api-docs
+- H2 console: http://localhost:8080/h2-console
 
-#### Backend
-```powershell
-cd d:\Api_Health_Monitor\backend
-.\mvnw.cmd spring-boot:run
+H2 settings:
+
+- JDBC URL: `jdbc:h2:mem:apisentinel;DB_CLOSE_DELAY=-1`
+- Username: `sa`
+- Password: empty
+
+To use PostgreSQL:
+
+```bash
+cd backend
+SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
 ```
-- Swagger OpenAPI Documentation: **[http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)**
-- H2 Web Console: **[http://localhost:8080/h2-console](http://localhost:8080/h2-console)** (JDBC URL: `jdbc:h2:mem:apisentinel;DB_CLOSE_DELAY=-1`)
-- WebSocket STOMP Endpoint: `ws://localhost:8080/ws-endpoint`
 
-#### Frontend
-```powershell
-cd d:\Api_Health_Monitor\frontend
+On Windows:
+
+```cmd
+cd backend
+set SPRING_PROFILES_ACTIVE=postgres
+mvnw.cmd spring-boot:run
+```
+
+### 3. Start the Frontend
+
+```bash
+cd frontend
+npm install
 npm run dev
 ```
-- Web Application: **[http://localhost:3000](http://localhost:3000)**
 
----
+The frontend normally runs at http://localhost:3000 or on the port selected by Vite.
 
-## 🔐 Seeded Demo Credentials
+Set `VITE_API_BASE_URL` when the backend is hosted outside the frontend origin.
 
-The platform is pre-seeded with two accounts for testing role-based access control (RBAC):
-
-| Role | Email | Password | Permissions |
-|---|---|---|---|
-| **Admin** | `admin@apisentinel.com` | `admin123` | Full access: register/delete APIs, assign developers, configure monitoring, resolve incidents |
-| **Developer** | `developer@apisentinel.com` | `dev123` | Register APIs, investigate incidents, add comments, resolve incidents |
-
----
-
-## 💻 Frontend Application Pages (8 Pages)
-
-| Page | Route | Description |
-|---|---|---|
-| **1. Login Page** | `/login` | Modern branded authentication with JWT token persistence and demo credential quick-fill. |
-| **2. Registration Page** | `/register` | Secure registration for new users and organizations with password validation. |
-| **3. Dashboard** | `/dashboard` | System overview: 4 summary cards, Recharts response-time trends (1h/24h/7d), API status overview table, and recent incidents feed. |
-| **4. API Monitors** | `/monitors` | API management: status filters (All, Operational, Degraded, Down, Paused), search, actions (View, Edit, Pause, Resume, Delete, Test Now), and Add Monitor Modal. |
-| **5. API Details** | `/monitors/:id` | Deep inspection: configuration card, 4 performance summary cards (Uptime %, Avg latency, Total checks, Failed checks), Recharts latency chart, paginated check logs, and associated incident history. |
-| **6. Incidents** | `/incidents` | Central incident management: 3 summary cards (Open, Critical, Resolved), status & severity filters, search, and incident table. |
-| **7. Incident Details** | `/incidents/:id` | Full investigation view: failure diagnostics, target endpoint, expected vs actual status, developer assignment dropdown, immutable audit timeline, investigation comments feed, and resolution modal with post-mortem notes. |
-| **8. Settings** | `/settings` | Profile settings (name, email, password change), notification preferences (email alerts toggle, incident alerts toggle, recovery alerts toggle), and monitoring SLA defaults. |
-
----
-
-## ⚙️ Core Monitoring & Incident Engine
-
-1. **Automated Health Probing:** Dynamic scheduler polls registered endpoints at configurable intervals (e.g. 30s, 60s, 300s).
-2. **SLA & Status Detection:**
-   - **OPERATIONAL:** Expected HTTP status (e.g. 200 OK), latency within threshold, expected keyword present.
-   - **DEGRADED:** Expected HTTP status received, but response time breached the SLA latency threshold.
-   - **DOWN:** Unreachable, network timeout, connection refused, or unexpected HTTP error code.
-3. **Anomaly & Incident Automation:**
-   - **3 Consecutive Failures:** Automatically creates a high/critical severity incident with a unique tracking code (e.g., `INC-202611-0001`).
-   - **Auto-Recovery:** When a previously failing API returns to 200 OK, the active incident is automatically resolved and recovery alerts are dispatched.
-4. **Audit Timeline & Root Cause Resolution:**
-   - Every state transition (`FAILURE_DETECTED`, `INCIDENT_CREATED`, `ACKNOWLEDGED`, `INVESTIGATION_STARTED`, `DEVELOPER_ASSIGNED`, `RESOLVED`) is logged with timestamps and operator details.
-   - Developers can collaborate in an investigation comments feed and record formal post-mortem resolution notes upon closure.
-5. **Real-time Live Streaming:**
-   - Spring STOMP broker broadcasts `/topic/monitor-updates`, `/topic/incident-updates`, and `/topic/notifications` to connected clients without needing manual browser page refreshes.
-
----
-
-## 🧪 Automated Tests
-
-Run backend unit and integration tests:
-```powershell
-cd backend
-.\mvnw.cmd test
+```env
+VITE_API_BASE_URL=http://localhost:8080
 ```
-All 9 unit tests pass in < 1 second covering security, JWT authentication, non-blocking monitoring engine, SLA calculations, and incident state machines.
+
+Restart Vite after changing environment variables.
+
+## Demo Credentials
+
+The backend initializes demo users and organizations.
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@apisentinel.com` | `admin123` |
+| Developer | `developer@apisentinel.com` | `dev123` |
+
+## Backend Configuration
+
+Key environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8080` | Backend HTTP port |
+| `SPRING_PROFILES_ACTIVE` | `dev` | Use `dev` or `postgres` |
+| `APP_JWT_SECRET` | Development secret | JWT signing secret; override in production |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/health_monitor` | PostgreSQL URL |
+| `SPRING_DATASOURCE_USERNAME` | `postgres` | PostgreSQL username |
+| `SPRING_DATASOURCE_PASSWORD` | `postgres` | PostgreSQL password |
+| `AI_ENABLED` | `true` | Enable AI analysis |
+| `AI_PROVIDER` | `ollama` | `ollama` or `gemini` |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama API base URL |
+| `OLLAMA_MODEL` | `llama3:8b` | Ollama model |
+| `GEMINI_API_KEY` | Empty | Google Gemini API key |
+| `GEMINI_MODEL` | `gemini-4-hydrogen` | Gemini model identifier |
+
+Always replace the default JWT secret in deployed environments.
+
+## REST API Overview
+
+Authentication:
+
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `GET /api/auth/me`
+
+Monitors:
+
+- `GET /api/dashboard` and dashboard analytics
+- `GET /api/monitors`
+- `GET /api/monitors/{id}`
+- `POST /api/monitors`
+- `PUT /api/monitors/{id}`
+- `DELETE /api/monitors/{id}`
+- `PATCH /api/monitors/{id}/pause`
+- `PATCH /api/monitors/{id}/resume`
+- `POST /api/monitors/{id}/test`
+- `GET /api/monitors/{id}/history`
+- `GET /api/monitors/{id}/analytics`
+
+Incidents:
+
+- `GET /api/incidents`
+- `GET /api/incidents/{id}`
+- `POST /api/incidents/{id}/acknowledge`
+- `POST /api/incidents/{id}/investigate`
+- `POST /api/incidents/{id}/resolve`
+- `PATCH /api/incidents/{id}/assign`
+- `GET /api/incidents/{id}/comments`
+- `POST /api/incidents/{id}/comments`
+- `GET /api/incidents/{id}/timeline`
+- `GET /api/incidents/developers`
+- `GET /api/incidents/{id}/ai-analysis`
+- `POST /api/incidents/{id}/ai-analysis`
+
+Use the Swagger UI for complete request and response schemas.
+
+## Real-Time Channels
+
+The backend exposes WebSocket/STOMP integration for live updates:
+
+- `/topic/monitor-updates`
+- `/topic/incident-updates`
+- `/topic/notifications`
+- SockJS endpoint: `/ws-endpoint`
+
+## Testing
+
+Run backend tests:
+
+```bash
+cd backend
+./mvnw test
+```
+
+On Windows:
+
+```cmd
+cd backend
+mvnw.cmd test
+```
+
+The test suite includes coverage for incident behavior, monitoring engine behavior, authentication, and security-related logic.
+
+Build the frontend:
+
+```bash
+cd frontend
+npm run build
+```
+
+## Docker
+
+The backend Docker image uses a Maven build stage and an Eclipse Temurin 21 runtime stage.
+
+```bash
+cd backend
+docker build -t api-sentinel-backend .
+docker run --rm -p 8080:8080 api-sentinel-backend
+```
+
+The root Compose file currently provisions PostgreSQL and MailHog. Run it with:
+
+```bash
+docker compose up -d
+```
+
+## Deployment Notes
+
+- Set a strong `APP_JWT_SECRET`.
+- Enable PostgreSQL with `SPRING_PROFILES_ACTIVE=postgres`.
+- Configure both the frontend origin and backend CORS/URL settings for cross-origin deployment.
+- Use HTTPS in production.
+- Configure a production SMTP provider or keep MailHog only for local testing.
+- Configure `GEMINI_API_KEY` or point `OLLAMA_URL` at an accessible Ollama instance.
+- Do not expose the H2 console or development credentials in production.
+- Review SSRF protection settings before enabling public monitor registration.
+
+## License
+
+No license has been specified in this repository. All rights remain with the repository owner unless a license is added.
+
+## Contributing
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement and test your changes.
+4. Open a pull request describing the change and test coverage.
